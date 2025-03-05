@@ -1,6 +1,10 @@
 from labjack import ljm
 import numpy as np
 import time
+import csv
+import json
+
+## Frame Rate for Labjack ATI Reader is round 47hz +- 1hz
 
 class LabjackATIReader(object):
     def __init__(self, sensor_num, ati_data):
@@ -26,7 +30,11 @@ class LabjackATIReader(object):
         # Open T7 device
         self.handle = ljm.openS("T7", "ANY", "ANY") 
         self.ati_data = ati_data
-
+        self.bias_save_path = '/home/erie_lab/Documents/kxz365/Dual_jaw_VBSS/Data_list/Bias.csv'
+        bias_read_path = '/home/erie_lab/Documents/kxz365/Dual_jaw_VBSS/SOFA_Part/ros2_nodes/ati_bias.json'
+        with open(bias_read_path, 'r', encoding='utf-8') as file:
+            bias_data = json.load(file)
+        self.bias = [bias_data['bias_x'], bias_data['bias_y'], bias_data['bias_z']]
         # Differential channels
         ljm.eWriteName(self.handle, "AIN0_NEGATIVE_CH", 1)  # AIN0 - AIN1 (Fx)
         ljm.eWriteName(self.handle, "AIN2_NEGATIVE_CH", 3)  # AIN2 - AIN3 (Fy)
@@ -47,4 +55,37 @@ class LabjackATIReader(object):
 
         # Assign forces and torques
         Fx, Fy, Fz, Tx, Ty, Tz = forces_torques.flatten()
-        self.ati_data[:] = [Fx, Fy, Fz]
+        force_lis = [Fx - self.bias[0], Fy - self.bias[1], Fz - self.bias[2]]
+        self.ati_data[:] = force_lis
+
+    def bias_calibration(self, bias_time, bias_freq):
+        total_frame = int(bias_time * bias_freq)
+        print(f'Bias Calibration Start\nBias Time: {bias_time}s\nBias Frequency: {bias_freq}Hz')
+        for i in range(total_frame):
+            # Read voltages
+            voltages = ljm.eReadNames(self.handle, len(self.channels), self.channels)
+            voltages = np.array(voltages).reshape((6, 1))
+
+            # Calculate forces and torques
+            forces_torques = np.dot(self.calibration_matrix, voltages)
+
+            # Assign forces and torques
+            Fx, Fy, Fz, Tx, Ty, Tz = forces_torques.flatten()
+            mode = 'w' if i == 0 else 'a'
+            with open(self.bias_save_path, mode, newline='') as csvfile:
+                write = csv.writer(csvfile)
+                write.writerow([Fx, Fy, Fz, Tx, Ty, Tz])
+
+            time.sleep(1 / bias_freq)
+        print('Bias Calibration End')
+
+
+if __name__ == "__main__":
+    sensor_num = '44297'
+    ati_data = [0, 0, 0]
+    ati_reader = LabjackATIReader(sensor_num, ati_data)
+    bias_time = 20
+    bias_freq = 47
+    ati_reader.bias_calibration(bias_time, bias_freq)
+        
+        
