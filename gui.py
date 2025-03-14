@@ -68,11 +68,18 @@ canvas.get_tk_widget().pack()
 bias_values = np.zeros(6)
 
 def set_bias():
+    """Sets the bias based on the current sensor readings."""
     global bias_values
     voltages = ljm.eReadNames(handle, len(channels), channels)
     voltages = np.array(voltages).reshape((6, 1))
     bias_values = np.dot(calibration_matrix, voltages).flatten()
     print("Bias set to:", bias_values)
+
+def unbias_values():
+    """Resets the bias to zero (removes bias effect)."""
+    global bias_values
+    bias_values = np.zeros(6)
+    print("Bias removed, values reset to original readings.")
 
 # Function to update the graph
 def update_graph():
@@ -106,6 +113,10 @@ def update_graph():
 # Bias button
 bias_button = tk.Button(root, text="Set Bias", command=set_bias)
 bias_button.pack()
+
+# Unbias button
+unbias_button = tk.Button(root, text="Unbias", command=unbias_values)
+unbias_button.pack()
 
 # Start updating graph
 update_graph()
