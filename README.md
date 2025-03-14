@@ -1,5 +1,4 @@
 # GUI using labjack to access ATI Nano 17 FT sensor and ROS2 examples
----
 
 To use the scripts, please install the ljm in your environment by following: https://support.labjack.com/docs/python-for-ljm-windows-mac-linux
 
