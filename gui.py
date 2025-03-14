@@ -104,7 +104,7 @@ def update_graph():
         canvas.draw()
 
         # Repeat after 100ms
-        root.after(100, update_graph)
+        root.after(1, update_graph)
     except KeyboardInterrupt:
         print("Stopped by user.")
         ljm.close(handle)
