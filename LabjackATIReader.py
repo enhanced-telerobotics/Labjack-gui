@@ -9,7 +9,9 @@ from tqdm import trange
 
 
 class LabjackATIReader(object):
-    def __init__(self, sensor_num: int) -> None:
+    def __init__(self, 
+                 sensor_num: int,
+                 scan_rate: int = 500) -> None:
         root_dir = Path(__file__).parent
         calibration_path = root_dir / 'ati_calibrations.json'
         with open(calibration_path, 'r', encoding='utf-8') as file:
@@ -53,7 +55,7 @@ class LabjackATIReader(object):
         self.channel_address = ljm.namesToAddresses(
             self.num_channels, self.channels)[0]
 
-        self.scan_rate = 500  # Hz
+        self.scan_rate = scan_rate
         self.scans_per_read = 1
         try:
             ljm.eStreamStop(self.handle)
@@ -73,7 +75,6 @@ class LabjackATIReader(object):
 
     def get_ft(self) -> np.ndarray:
         data = ljm.eStreamRead(self.handle)
-        print("Raw data:", data)
         voltages = np.array(data[0]).reshape(
             (self.num_channels, self.scans_per_read))
 
@@ -120,6 +121,12 @@ if __name__ == "__main__":
         help="ATI sensor number (for example: 44297)",
     )
     parser.add_argument(
+        "-f", "--frequency",
+        type=int,
+        default=500,
+        help="Data streaming frequency in Hz",
+    )
+    parser.add_argument(
         "-b", "--bias",
         action="store_true",
         help="Run bias calibration mode; otherwise run continuous force read",
@@ -143,7 +150,7 @@ if __name__ == "__main__":
         format='%(asctime)s | %(levelname)s | %(name)s | %(message)s',
     )
 
-    ati_reader = LabjackATIReader(args.sensor_num)
+    ati_reader = LabjackATIReader(args.sensor_num, args.frequency)
     if args.bias:
         ati_reader.bias_calibration(args.bias_time, args.bias_freq)
         logging.info('Bias written successfully: %s',
@@ -151,6 +158,7 @@ if __name__ == "__main__":
         ljm.eStreamStop(ati_reader.handle)
     else:
         while True:
-            force, _ = ati_reader.bias_ft()
-            print(f"Fx: {force[0]:.3f}N, Fy: {force[1]:.3f}N, Fz: {force[2]:.3f}N")
-            time.sleep(0.01)
+            start = time.time()
+            ati_reader.bias_ft()
+            elapsed = time.time() - start
+            logging.debug('FPS: %.2f', 1 / elapsed)

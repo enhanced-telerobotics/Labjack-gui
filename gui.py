@@ -1,5 +1,6 @@
 import tkinter as tk
 import numpy as np
+import threading
 from labjack import ljm
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
@@ -8,7 +9,7 @@ from LabjackATIReader import LabjackATIReader
 
 
 sensor_num = 44298
-reader = LabjackATIReader(sensor_num)
+reader = LabjackATIReader(sensor_num, 30)
 
 AXIS_LABEL_FONT_SIZE = 14
 TICK_FONT_SIZE = 14
@@ -52,22 +53,58 @@ canvas_widget = canvas.get_tk_widget()
 canvas_widget.grid(row=1, column=0, sticky="nsew", padx=8, pady=(4, 8))
 
 _resize_after_id = None
+_stop_event = threading.Event()
+_reader_lock = threading.Lock()
+_values_lock = threading.Lock()
+_latest_values = np.zeros(6, dtype=float)
+_latest_error = None
+_close_started = False
+
+
+def _reader_loop() -> None:
+    global _latest_values, _latest_error
+    while not _stop_event.is_set():
+        try:
+            with _reader_lock:
+                force, torque = reader.bias_ft()
+            latest = np.concatenate((force, torque))
+            with _values_lock:
+                _latest_values = latest
+                _latest_error = None
+        except ljm.LJMError as exc:
+            with _values_lock:
+                _latest_error = exc
 
 
 def set_bias() -> None:
-    bias = reader.bias_calibration()
-    print("Bias set to:", bias)
+    def _run_bias() -> None:
+        try:
+            with _reader_lock:
+                bias = reader.bias_calibration()
+            print("Bias set to:", bias)
+        finally:
+            root.after(0, lambda: bias_button.config(state=tk.NORMAL))
+
+    bias_button.config(state=tk.DISABLED)
+    threading.Thread(target=_run_bias, daemon=True).start()
 
 
 def unbias_values() -> None:
-    reader.bias = np.zeros(6, dtype=float)
+    with _reader_lock:
+        reader.bias = np.zeros(6, dtype=float)
     print("Bias removed, values reset to original readings.")
 
 
 def update_graph() -> None:
     try:
-        force, torque = reader.bias_ft()
-        forces_torques = np.concatenate((force, torque))
+        with _values_lock:
+            forces_torques = _latest_values.copy()
+            latest_error = _latest_error
+
+        if latest_error is not None:
+            print(f"Reader error: {latest_error}")
+            root.after(50, update_graph)
+            return
 
         for i, bar in enumerate(bars):
             abs_value = abs(forces_torques[i])
@@ -77,19 +114,28 @@ def update_graph() -> None:
             text_labels[i].set_text(f"{forces_torques[i]:.4f}")
             text_labels[i].set_ha("left")
 
-        canvas.draw()
-        root.after(1, update_graph)
+        canvas.draw_idle()
+        root.after(16, update_graph)
     except (KeyboardInterrupt, tk.TclError):
         on_close()
 
 
 def on_close() -> None:
+    global _close_started
+    if _close_started:
+        return
+    _close_started = True
+    _stop_event.set()
+    if reader_thread.is_alive():
+        reader_thread.join(timeout=1.0)
     try:
-        ljm.eStreamStop(reader.handle)
+        with _reader_lock:
+            ljm.eStreamStop(reader.handle)
     except ljm.LJMError:
         pass
     finally:
-        ljm.close(reader.handle)
+        with _reader_lock:
+            ljm.close(reader.handle)
         root.quit()
         root.destroy()
 
@@ -118,6 +164,9 @@ bias_button.grid(row=0, column=0, padx=(0, 8))
 unbias_button = tk.Button(controls_frame, text="Unbias",
                           command=unbias_values, font=BUTTON_FONT)
 unbias_button.grid(row=0, column=1)
+
+reader_thread = threading.Thread(target=_reader_loop, daemon=True)
+reader_thread.start()
 
 root.protocol("WM_DELETE_WINDOW", on_close)
 root.bind("<Configure>", on_window_resize)
