@@ -50,6 +50,20 @@ class LabjackATIReader(object):
         # Read channels
         self.channels = ["AIN0", "AIN2", "AIN4", "AIN6", "AIN8", "AIN10"]
         self.num_channels = len(self.channels)
+        self.channel_address = ljm.namesToAddresses(
+            self.num_channels, self.channels)[0]
+
+        self.scan_rate = 500  # Hz
+        self.scans_per_read = 1
+        try:
+            ljm.eStreamStop(self.handle)
+        except ljm.LJMError as e:
+            if e.errorCode != 2620:
+                raise
+
+        actual_rate = ljm.eStreamStart(
+            self.handle, self.scans_per_read, self.num_channels, self.channel_address, self.scan_rate)
+        logging.info("Stream started at %.2f Hz", actual_rate)
 
     def bias_ft(self) -> np.ndarray:
         force, torque = self.get_ft()
@@ -58,9 +72,10 @@ class LabjackATIReader(object):
         return force, torque
 
     def get_ft(self) -> np.ndarray:
-        voltages = ljm.eReadNames(
-            self.handle, self.num_channels, self.channels)
-        voltages = np.array(voltages).reshape((self.num_channels, 1))
+        data = ljm.eStreamRead(self.handle)
+        print("Raw data:", data)
+        voltages = np.array(data[0]).reshape(
+            (self.num_channels, self.scans_per_read))
 
         # Calculate forces and torques
         forces_torques = np.dot(self.calibration_matrix, voltages)
@@ -137,5 +152,5 @@ if __name__ == "__main__":
     else:
         while True:
             force, _ = ati_reader.bias_ft()
-            # print(f"Fx: {force[0]:.3f}N, Fy: {force[1]:.3f}N, Fz: {force[2]:.3f}N")
-            # time.sleep(0.02)
+            print(f"Fx: {force[0]:.3f}N, Fy: {force[1]:.3f}N, Fz: {force[2]:.3f}N")
+            time.sleep(0.01)
