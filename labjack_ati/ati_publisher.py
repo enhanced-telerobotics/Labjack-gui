@@ -1,9 +1,10 @@
 import argparse
-import rclpy
-from rclpy.node import Node
-from geometry_msgs.msg import WrenchStamped
 
-from LabjackATIReader import LabjackATIReader
+import rclpy
+from geometry_msgs.msg import WrenchStamped
+from rclpy.node import Node
+
+from .labjack_ati_reader import LabjackATIReader
 
 
 class LabjackATINode(Node):
@@ -11,29 +12,26 @@ class LabjackATINode(Node):
         self,
         sensor_num: int = 44298,
         scan_rate: int = 500,
-        node_name: str = 'ati_node',
-        topic: str = 'ati_data',
+        node_name: str = "ati_node",
+        topic: str = "ati_data",
     ) -> None:
         super().__init__(node_name)
-        self.ati_reader = LabjackATIReader(
-            sensor_num=sensor_num,
-            scan_rate=scan_rate)
+        self.ati_reader = LabjackATIReader(sensor_num=sensor_num, scan_rate=scan_rate)
         self.publisher_ = self.create_publisher(WrenchStamped, topic, 10)
         self.get_logger().info(
-            f"Initialized LabjackATIReader with sensor number {sensor_num} at {scan_rate} Hz scan rate; publishing on {topic}")
+            "Initialized LabjackATIReader with sensor number "
+            f"{sensor_num} at {scan_rate} Hz scan rate; publishing on {topic}"
+        )
 
 
 def parse_cli_args(args=None):
     parser = argparse.ArgumentParser(
-        description='Publish ATI force/torque data as geometry_msgs/WrenchStamped.')
-    parser.add_argument('-n', '--num', type=int, default=44298,
-                        help='ATI sensor serial number.')
-    parser.add_argument('-r', '--rate', type=int, default=500,
-                        help='LabJack scan rate in Hz.')
-    parser.add_argument('--node-name', default='ati_node',
-                        help='ROS node name.')
-    parser.add_argument('--topic', default='ati_data',
-                        help='ROS topic name for output.')
+        description="Publish ATI force/torque data as geometry_msgs/WrenchStamped."
+    )
+    parser.add_argument("-n", "--num", type=int, default=44298, help="ATI sensor serial number.")
+    parser.add_argument("-r", "--rate", type=int, default=500, help="LabJack scan rate in Hz.")
+    parser.add_argument("--node-name", default="ati_node", help="ROS node name.")
+    parser.add_argument("--topic", default="ati_data", help="ROS topic name for output.")
     return parser.parse_known_args(args=args)
 
 
@@ -63,9 +61,10 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        node.ati_reader.close()
         node.destroy_node()
         rclpy.shutdown()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

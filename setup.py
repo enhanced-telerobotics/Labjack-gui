@@ -1,39 +1,30 @@
-from setuptools import setup
+from glob import glob
 
-CLASSIFIERS = [
-    'Development Status :: 5 - Production/Stable',
-    'Environment :: Console',
-    'Intended Audience :: Developers',
-    'License :: OSI Approved :: MIT License',
-    'Operating System :: MacOS :: MacOS X',
-    'Operating System :: Microsoft :: Windows',
-    'Operating System :: POSIX :: Linux',
-    'Programming Language :: Python',
-    'Programming Language :: Python :: 2',
-    'Programming Language :: Python :: 2.6',
-    'Programming Language :: Python :: 2.7',
-    'Programming Language :: Python :: 3',
-    'Programming Language :: Python :: 3.3',
-    'Programming Language :: Python :: 3.4',
-    'Programming Language :: Python :: 3.5',
-    'Programming Language :: Python :: 3.6',
-    'Programming Language :: Python :: 3.7',
-    'Programming Language :: Python :: 3.8',
-    'Programming Language :: Python :: 3.9',
-    'Topic :: Software Development',
-    'Topic :: Software Development :: Embedded Systems',
-    'Topic :: System :: Hardware'
-    ]
+from setuptools import find_packages, setup
 
-setup(name="labjack-ljm",
-      version='1.21.0',
-      description='LJM library Python wrapper for LabJack T7 and T4.',
-      url='https://labjack.com/support/software/examples/ljm/python',
-      author='LabJack Corporation',
-      author_email="support@labjack.com",
-      maintainer='LabJack Corporation',
-      maintainer_email='support@labjack.com',
-      classifiers=CLASSIFIERS,
-      license='MIT X11',
-      packages=['labjack', 'labjack.ljm']
-      )
+package_name = "labjack_ati"
+
+setup(
+    name=package_name,
+    version="0.1.0",
+    packages=find_packages(exclude=["test"]),
+    data_files=[
+        ("share/ament_index/resource_index/packages", [f"resource/{package_name}"]),
+        (f"share/{package_name}", ["package.xml"]),
+        (f"share/{package_name}/resource", ["resource/ati_calibrations.json"]),
+        (f"share/{package_name}/launch", glob("launch/*.launch.py")),
+    ],
+    install_requires=["setuptools"],
+    zip_safe=True,
+    maintainer="ATI Data Maintainer",
+    maintainer_email="you@example.com",
+    description="ROS 2 publisher package for ATI Nano17 force/torque data via LabJack.",
+    license="MIT",
+    tests_require=["pytest"],
+    entry_points={
+        "console_scripts": [
+            "publisher = labjack_ati.ati_publisher:main",
+            "gui = labjack_ati.gui:main",
+        ],
+    },
+)
